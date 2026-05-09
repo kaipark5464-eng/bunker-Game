@@ -1,0 +1,1140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>FrostBunker 3D (Single-file)</title>
+  <style>
+    html,body{margin:0;height:100%;background:#050b10;color:#e7f2ff;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;overflow:hidden}
+    canvas{display:block}
+
+    :root{
+      --panel: rgba(10,20,30,.74);
+      --line: rgba(255,255,255,.10);
+      --muted:#9bb4c9;
+      --accent:#49d7ff;
+      --danger:#ff6b6b;
+      --good:#67f0a3;
+      --warn:#ffcc66;
+      --shadow: rgba(0,0,0,.45);
+    }
+
+    /* HUD */
+    #hud{
+      position:fixed; left:12px; top:12px; width:min(460px, calc(100vw - 24px));
+      background:var(--panel); border:1px solid var(--line); border-radius:14px;
+      box-shadow:0 14px 30px var(--shadow); padding:12px; user-select:none;
+      backdrop-filter: blur(8px);
+    }
+    #hud .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+    .pill{display:inline-flex; gap:8px; align-items:center; padding:6px 10px; border-radius:999px;
+      border:1px solid var(--line); background:rgba(255,255,255,.06); font-size:12px}
+    .pill b{font-weight:800}
+    .bar{height:8px; border-radius:999px; overflow:hidden; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.10)}
+    .fill{height:100%; width:50%; background:linear-gradient(90deg, rgba(73,215,255,.9), rgba(103,240,163,.9))}
+    .fill.hp{background:linear-gradient(90deg, rgba(255,204,102,.95), rgba(255,107,107,.9))}
+    .small{color:var(--muted); font-size:12px; line-height:1.35}
+    kbd{font:700 11px/1 system-ui; background:rgba(255,255,255,.85); color:#0b1a24; border-radius:6px; padding:2px 6px; border:1px solid rgba(0,0,0,.15);}
+
+    #right{
+      position:fixed; right:12px; top:12px; width:min(380px, calc(100vw - 24px));
+      background:var(--panel); border:1px solid var(--line); border-radius:14px;
+      box-shadow:0 14px 30px var(--shadow); padding:12px; user-select:none;
+      backdrop-filter: blur(8px);
+    }
+    #right h2{margin:0 0 8px; font-size:14px}
+    .grid{display:grid; grid-template-columns: 1fr 1fr; gap:8px}
+    button{
+      appearance:none; border:1px solid var(--line); background:rgba(255,255,255,.06); color:#e7f2ff;
+      border-radius:12px; padding:10px 10px; cursor:pointer; font-weight:800;
+    }
+    button:hover{background:rgba(255,255,255,.10)}
+    button:active{transform:translateY(1px)}
+    button small{display:block; font-weight:650; color:var(--muted); margin-top:2px}
+
+    #toast{
+      position:fixed; left:50%; bottom:14px; transform:translateX(-50%);
+      background:rgba(10,20,30,.74); border:1px solid var(--line);
+      border-radius:999px; padding:10px 14px; box-shadow:0 14px 30px var(--shadow);
+      opacity:0; pointer-events:none; transition:opacity .18s ease, transform .18s ease;
+      max-width:min(900px, calc(100vw - 28px));
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+      backdrop-filter: blur(8px);
+      font-size:13px;
+    }
+    #toast.show{opacity:1; transform:translateX(-50%) translateY(-4px)}
+
+    /* Start screen */
+    #start{
+      position:fixed; inset:0; display:grid; place-items:center;
+      background:radial-gradient(1200px 800px at 50% 30%, #0b2236 0%, #07121c 55%, #050b10 100%);
+    }
+    #start .card{
+      width:min(720px, calc(100vw - 28px));
+      background:rgba(10,20,30,.70);
+      border:1px solid var(--line);
+      border-radius:18px;
+      box-shadow:0 18px 44px rgba(0,0,0,.55);
+      padding:18px;
+      backdrop-filter: blur(10px);
+    }
+    #start h1{margin:0 0 6px; font-size:22px; letter-spacing:.2px}
+    #start .muted{color:var(--muted); font-size:13px; line-height:1.45}
+    #start .row{display:flex; gap:12px; flex-wrap:wrap; margin-top:14px}
+    label{display:block; font-size:12px; color:var(--muted); margin-bottom:6px}
+    select, input[type="range"]{
+      width:100%; padding:10px 10px; border-radius:12px;
+      border:1px solid var(--line); background:rgba(255,255,255,.06); color:#e7f2ff;
+      outline:none;
+    }
+    .col{flex:1; min-width:220px}
+    #startActions{display:flex; gap:10px; justify-content:flex-end; margin-top:14px; flex-wrap:wrap}
+    #startActions button{min-width:170px}
+    #hintRow{margin-top:14px; display:flex; gap:10px; flex-wrap:wrap}
+    .hint{border:1px solid var(--line); background:rgba(255,255,255,.05); border-radius:14px; padding:10px 12px; flex:1; min-width:220px}
+  </style>
+</head>
+<body>
+  <div id="start">
+    <div class="card">
+      <h1>FrostBunker 3D</h1>
+      <div class="muted">
+        Build a bunker in a <b>-65°C frozen tundra</b>. Loot realistic supplies (rations, water, medkits, parts),
+        upgrade heat, and survive waves of frozen humans.
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <label for="theme">Theme</label>
+          <select id="theme">
+            <option value="arctic" selected>Arctic Blue (default)</option>
+            <option value="ashen">Ashen Storm (darker, harsher)</option>
+            <option value="neon">Neon Night (higher contrast)</option>
+          </select>
+        </div>
+
+        <div class="col">
+          <label for="difficulty">Difficulty</label>
+          <select id="difficulty">
+            <option value="easy">Easy (more loot, slower cold)</option>
+            <option value="normal" selected>Normal</option>
+            <option value="hard">Hard (faster cold, tougher zombies)</option>
+          </select>
+        </div>
+
+        <div class="col">
+          <label for="sens">Mouse sensitivity</label>
+          <input id="sens" type="range" min="0.4" max="2.4" step="0.1" value="1.1"/>
+        </div>
+      </div>
+
+      <div id="hintRow">
+        <div class="hint">
+          <div style="font-weight:900; margin-bottom:6px;">Controls</div>
+          <div class="muted">
+            Move <kbd>WASD</kbd> • Sprint <kbd>Shift</kbd> • Build mode <kbd>B</kbd><br>
+            Shoot <kbd>Click</kbd> • Interact <kbd>E</kbd> • Medkit <kbd>H</kbd> • Ration <kbd>R</kbd>
+          </div>
+        </div>
+        <div class="hint">
+          <div style="font-weight:900; margin-bottom:6px;">Build pieces</div>
+          <div class="muted">
+            Select <kbd>1</kbd> Wall • <kbd>2</kbd> Floor • <kbd>3</kbd> Door • <kbd>4</kbd> Turret<br>
+            Place with <kbd>Click</kbd> in Build mode.
+          </div>
+        </div>
+      </div>
+
+      <div id="startActions">
+        <button id="btnStart">Start</button>
+        <button id="btnHow">What’s implemented?<small>scope + next upgrades</small></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hud" style="display:none">
+    <div class="row">
+      <span class="pill"><b>HP</b> <span id="hpTxt">100</span></span>
+      <span class="pill"><b>Warmth</b> <span id="warmTxt">100</span></span>
+      <span class="pill"><b>Ammo</b> <span id="ammoTxt">30</span></span>
+      <span class="pill"><b>Level</b> <span id="lvlTxt">1</span> <span id="xpTxt" style="color:var(--muted)">(0/50)</span></span>
+    </div>
+    <div style="margin-top:10px">
+      <div class="small" style="display:flex; justify-content:space-between; margin-bottom:6px;">
+        <span>Warmth (tundra is -65°C)</span>
+        <span id="modeTxt" class="small">Mode: <b>Explore</b></span>
+      </div>
+      <div class="bar"><div id="warmBar" class="fill"></div></div>
+    </div>
+    <div style="margin-top:10px">
+      <div class="small" style="display:flex; justify-content:space-between; margin-bottom:6px;">
+        <span>HP</span><span id="hpNote" class="small"></span>
+      </div>
+      <div class="bar"><div id="hpBar" class="fill hp"></div></div>
+    </div>
+    <div class="small" style="margin-top:10px">
+      Interact <kbd>E</kbd> • Build <kbd>B</kbd> • Piece <kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd>/<kbd>4</kbd> • Medkit <kbd>H</kbd> • Ration <kbd>R</kbd>
+    </div>
+  </div>
+
+  <div id="right" style="display:none">
+    <h2>Bunker & Inventory</h2>
+    <div class="small" id="invTxt">Parts: 0 • Metal: 0 • Wood: 0 • Rations: 2 • Water: 2 • Medkits: 1</div>
+    <div class="grid" style="margin-top:10px">
+      <button id="btnUpgradeHeat">Upgrade heat<small>cost: parts</small></button>
+      <button id="btnCraftAmmo">Craft ammo<small>metal + parts</small></button>
+      <button id="btnCraftStove">Craft stove<small>adds heat anchor</small></button>
+      <button id="btnRestart">Restart<small>back to start</small></button>
+    </div>
+    <div class="small" style="margin-top:10px">
+      Tip: stand near heat sources (bunker anchor / stove) to regain warmth.
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <!-- Three.js (CDN). Single HTML file, but depends on CDN. -->
+  <script type="module">
+    import * as THREE from "https://unpkg.com/three@0.165.0/build/three.module.js";
+
+    // ---------- DOM ----------
+    const $ = (id)=>document.getElementById(id);
+    const start = $("start");
+    const btnStart = $("btnStart");
+    const btnHow = $("btnHow");
+    const selTheme = $("theme");
+    const selDiff = $("difficulty");
+    const rngSens = $("sens");
+
+    const hud = $("hud");
+    const right = $("right");
+
+    const hpTxt = $("hpTxt"), warmTxt = $("warmTxt"), ammoTxt = $("ammoTxt"), lvlTxt = $("lvlTxt"), xpTxt = $("xpTxt");
+    const invTxt = $("invTxt"), warmBar = $("warmBar"), hpBar = $("hpBar"), hpNote = $("hpNote"), modeTxt = $("modeTxt");
+    const toast = $("toast");
+
+    let toastTimer = 0;
+    function showToast(msg, ms=1600){
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(()=>toast.classList.remove("show"), ms);
+    }
+
+    btnHow.addEventListener("click", ()=>{
+      showToast("Implemented: 3D movement, build grid, walls/floors/doors/turrets, loot, heat/warmth, XP/level, waves. Next: furniture placement UI, storage, power/fuel loop.", 3200);
+    });
+
+    // ---------- Settings ----------
+    const THEMES = {
+      arctic: {
+        sky: 0x07121c, fog: 0x0a2133, ground: 0xbfe9ff,
+        ambient: 0x8fb8d6, dir: 0xcfefff, accent: 0x49d7ff
+      },
+      ashen: {
+        sky: 0x05070a, fog: 0x0b0f14, ground: 0xa9b6c2,
+        ambient: 0x6a7a88, dir: 0xb5c2cc, accent: 0xffcc66
+      },
+      neon: {
+        sky: 0x040814, fog: 0x070c1a, ground: 0xaedcff,
+        ambient: 0x7bb8ff, dir: 0xcdf2ff, accent: 0x67f0a3
+      }
+    };
+
+    const DIFF = {
+      easy:   { coldDrain: 1.9, lootMult: 1.35, zHp: 0.85, zSpd: 0.92, waveEvery: 26 },
+      normal: { coldDrain: 2.8, lootMult: 1.00, zHp: 1.00, zSpd: 1.00, waveEvery: 22 },
+      hard:   { coldDrain: 3.8, lootMult: 0.85, zHp: 1.25, zSpd: 1.10, waveEvery: 18 },
+    };
+
+    // ---------- RNG ----------
+    function mulberry32(a){ return function(){
+      let t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }}
+    const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+    const lerp=(a,b,t)=>a+(b-a)*t;
+
+    // ---------- Game State ----------
+    let running = false;
+    let settings = { theme:"arctic", difficulty:"normal", sens:1.1 };
+    let rand, seed;
+
+    const world = { w: 220, h: 220, time:0, tempC:-65, wave:1, nextWaveAt:22 };
+
+    const player = {
+      x: 0, z: 0, y: 0.9,
+      vx:0, vz:0,
+      hp:100, hpMax:100,
+      warmth:100, warmthMax:100,
+      ammo:30, ammoMax:140,
+      fireCd:0,
+      xp:0, lvl:1, xpNext:50,
+      alive:true
+    };
+
+    const inv = { parts:0, metal:0, wood:0, rations:2, water:2, medkits:1, fuel:0 };
+
+    const bunker = {
+      tileSize: 2.0,
+      tiles: new Map(), // "gx,gy" => {type, hp, mesh}
+      heatLevel: 1,
+      anchor: { x:0, z:0 },  // main heat anchor
+      stoves: [] // additional heat anchors {x,z,mesh,level}
+    };
+
+    const build = { mode:false, piece:"wall" };
+
+    // Entities
+    const zombies = []; // {x,z, hp, spd, mesh, atkCd}
+    const drops = [];   // {x,z, type, amt, mesh}
+    const bullets = []; // {x,z, vx,vz, life, dmg, mesh}
+    const turrets = []; // {gx,gy, mesh, cd}
+
+    // ---------- Input ----------
+    const keys = new Map();
+    addEventListener("keydown", (e)=>{
+      keys.set(e.key.toLowerCase(), true);
+      if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(e.key.toLowerCase())) e.preventDefault();
+    }, {passive:false});
+    addEventListener("keyup", (e)=>keys.set(e.key.toLowerCase(), false));
+
+    let latch = new Map();
+    function pressedOnce(k){
+      const v = !!keys.get(k);
+      const p = !!latch.get(k);
+      latch.set(k,v);
+      return v && !p;
+    }
+
+    const mouse = { x:innerWidth/2, y:innerHeight/2, down:false };
+    addEventListener("mousemove",(e)=>{ mouse.x=e.clientX; mouse.y=e.clientY; });
+    addEventListener("mousedown",()=>mouse.down=true);
+    addEventListener("mouseup",()=>mouse.down=false);
+
+    // ---------- Three.js Setup ----------
+    const renderer = new THREE.WebGLRenderer({ antialias:true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio||1));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.1, 500);
+    const clock = new THREE.Clock();
+
+    addEventListener("resize", ()=>{
+      renderer.setSize(innerWidth, innerHeight);
+      camera.aspect = innerWidth/innerHeight;
+      camera.updateProjectionMatrix();
+    });
+
+    // Lighting
+    const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(ambient);
+    const dir = new THREE.DirectionalLight(0xffffff, 1.0);
+    dir.position.set(18, 26, 14);
+    dir.castShadow = true;
+    dir.shadow.mapSize.set(2048,2048);
+    dir.shadow.camera.left = -45;
+    dir.shadow.camera.right = 45;
+    dir.shadow.camera.top = 45;
+    dir.shadow.camera.bottom = -45;
+    scene.add(dir);
+
+    // Ground
+    const groundGeo = new THREE.PlaneGeometry(600, 600, 1, 1);
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0xbfe9ff, roughness: 0.95, metalness: 0.0 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI/2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Wind snow particles (simple points)
+    const snowCount = 2000;
+    const snowGeo = new THREE.BufferGeometry();
+    const snowPos = new Float32Array(snowCount*3);
+    for(let i=0;i<snowCount;i++){
+      snowPos[i*3+0] = (Math.random()-0.5)*220;
+      snowPos[i*3+1] = Math.random()*22 + 2;
+      snowPos[i*3+2] = (Math.random()-0.5)*220;
+    }
+    snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos,3));
+    const snowMat = new THREE.PointsMaterial({ color:0xdff6ff, size:0.06, transparent:true, opacity:0.6 });
+    const snow = new THREE.Points(snowGeo, snowMat);
+    scene.add(snow);
+
+    // ---------- Materials (set by theme) ----------
+    let mats = {};
+    function applyTheme(themeKey){
+      const t = THEMES[themeKey] || THEMES.arctic;
+      renderer.setClearColor(t.sky, 1);
+      scene.fog = new THREE.FogExp2(t.fog, 0.010);
+
+      ambient.color.setHex(t.ambient);
+      dir.color.setHex(t.dir);
+
+      ground.material.color.setHex(t.ground);
+
+      mats.player = new THREE.MeshStandardMaterial({ color: 0xe7f2ff, roughness:0.5, metalness:0.05, emissive:0x0, emissiveIntensity:0.5 });
+      mats.zombie = new THREE.MeshStandardMaterial({ color: 0xa5f0ff, roughness:0.7, metalness:0.0, emissive:0x3aaad1, emissiveIntensity:0.22 });
+      mats.wall   = new THREE.MeshStandardMaterial({ color: 0x7aa3be, roughness:0.9, metalness:0.05 });
+      mats.floor  = new THREE.MeshStandardMaterial({ color: 0x2a3f4f, roughness:0.95, metalness:0.0, emissive: 0x08131c, emissiveIntensity: 0.6 });
+      mats.door   = new THREE.MeshStandardMaterial({ color: 0xb18a60, roughness:0.9, metalness:0.02 });
+      mats.turret = new THREE.MeshStandardMaterial({ color: 0x49d7ff, roughness:0.45, metalness:0.2, emissive: 0x114455, emissiveIntensity: 0.7 });
+      mats.dropParts = new THREE.MeshStandardMaterial({ color: 0x49d7ff, roughness:0.4, metalness:0.2, emissive:0x0, emissiveIntensity:0.2 });
+      mats.dropOther = new THREE.MeshStandardMaterial({ color: 0x67f0a3, roughness:0.5, metalness:0.1 });
+      mats.bullet = new THREE.MeshStandardMaterial({ color: 0xffe2b0, roughness:0.2, metalness:0.0, emissive: 0xffcc66, emissiveIntensity: 1.0 });
+
+      // tint snow a bit for theme
+      snow.material.color.setHex(themeKey==="neon" ? 0xc9fff0 : 0xdff6ff);
+      snow.material.opacity = themeKey==="ashen" ? 0.45 : 0.60;
+    }
+
+    // ---------- Player mesh ----------
+    const playerMesh = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.65, 6, 14), new THREE.MeshStandardMaterial());
+    body.castShadow = true;
+    body.position.y = 0.95;
+    playerMesh.add(body);
+
+    // "gun" marker
+    const gun = new THREE.Mesh(new THREE.BoxGeometry(0.55,0.12,0.18), new THREE.MeshStandardMaterial({color:0x2b3f50, roughness:0.7}));
+    gun.castShadow = true;
+    gun.position.set(0.45, 1.02, 0);
+    playerMesh.add(gun);
+
+    scene.add(playerMesh);
+
+    // ---------- Build preview (ghost tile) ----------
+    const preview = new THREE.Mesh(
+      new THREE.BoxGeometry(2.0, 1.0, 2.0),
+      new THREE.MeshStandardMaterial({ color:0x49d7ff, transparent:true, opacity:0.20 })
+    );
+    preview.visible = false;
+    scene.add(preview);
+
+    // ---------- Raycasting for build placement ----------
+    const raycaster = new THREE.Raycaster();
+    const mouseNDC = new THREE.Vector2();
+
+    function getGroundHit(){
+      mouseNDC.x = (mouse.x/innerWidth)*2 - 1;
+      mouseNDC.y = -(mouse.y/innerHeight)*2 + 1;
+      raycaster.setFromCamera(mouseNDC, camera);
+      const hits = raycaster.intersectObject(ground, false);
+      if(hits.length) return hits[0].point;
+      return null;
+    }
+
+    // ---------- Utility: grid ----------
+    function toGrid(x,z){
+      const s = bunker.tileSize;
+      const gx = Math.floor((x)/s);
+      const gy = Math.floor((z)/s);
+      return [gx,gy];
+    }
+    function gridKey(gx,gy){ return gx+","+gy; }
+    function gridCenter(gx,gy){
+      const s = bunker.tileSize;
+      return { x: (gx+0.5)*s, z:(gy+0.5)*s };
+    }
+
+    function tileSolid(type){ return type==="wall" || type==="turret"; }
+
+    // ---------- Spawn helpers ----------
+    function addDrop(x,z,type,amt=1){
+      const geo = new THREE.DodecahedronGeometry(0.28, 0);
+      const mat = (type==="parts") ? mats.dropParts : mats.dropOther;
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = true;
+      m.position.set(x, 0.35, z);
+      scene.add(m);
+      drops.push({x,z,type,amt, mesh:m, bob:Math.random()*6.28});
+    }
+
+    function spawnStarterLoot(mult){
+      const types = ["parts","metal","wood","ration","water","medkit","ammo"];
+      for(let i=0;i<Math.floor(24*mult);i++){
+        const ang = rand()*Math.PI*2;
+        const rr = 10 + rand()*16;
+        const x = player.x + Math.cos(ang)*rr;
+        const z = player.z + Math.sin(ang)*rr;
+        const pick = types[Math.floor(rand()*types.length)];
+        const amt = pick==="ammo" ? 12 : 1;
+        addDrop(x,z,pick,amt);
+      }
+    }
+
+    function addXP(n){
+      player.xp += n;
+      while(player.xp >= player.xpNext){
+        player.xp -= player.xpNext;
+        player.lvl++;
+        player.xpNext = Math.floor(player.xpNext*1.28 + 18);
+        player.hpMax += 8;
+        player.warmthMax += 6;
+        player.hp = clamp(player.hp+20, 0, player.hpMax);
+        player.warmth = clamp(player.warmth+20, 0, player.warmthMax);
+        showToast(`Level up! Level ${player.lvl}`);
+      }
+    }
+
+    // ---------- Bunker seed ----------
+    function clearBunker(){
+      for(const [,t] of bunker.tiles){
+        scene.remove(t.mesh);
+      }
+      bunker.tiles.clear();
+      turrets.length = 0;
+      for(const s of bunker.stoves) scene.remove(s.mesh);
+      bunker.stoves.length = 0;
+    }
+
+    function setTile(gx,gy,type){
+      const key = gridKey(gx,gy);
+      const existing = bunker.tiles.get(key);
+      if(existing){
+        scene.remove(existing.mesh);
+        bunker.tiles.delete(key);
+      }
+      const c = gridCenter(gx,gy);
+
+      let mesh, hpMax;
+      if(type==="floor"){
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.25, 2.0), mats.floor);
+        mesh.position.set(c.x, 0.125, c.z);
+        hpMax = 120;
+      } else if(type==="wall"){
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.6, 0.35), mats.wall);
+        // rotate walls based on parity for visual variety
+        const rot = ((gx+gy)&1) ? Math.PI/2 : 0;
+        mesh.rotation.y = rot;
+        mesh.position.set(c.x, 0.8, c.z);
+        hpMax = 240;
+      } else if(type==="door"){
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.45, 0.28), mats.door);
+        mesh.position.set(c.x, 0.72, c.z);
+        hpMax = 170;
+      } else if(type==="turret"){
+        mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 0.7, 10), mats.turret);
+        mesh.position.set(c.x, 0.35, c.z);
+        hpMax = 150;
+        turrets.push({ gx, gy, mesh, cd:0 });
+      } else {
+        return;
+      }
+
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+
+      bunker.tiles.set(key, {type, hp:hpMax, hpMax, mesh});
+    }
+
+    function seedBunkerBase(){
+      clearBunker();
+      bunker.anchor.x = player.x;
+      bunker.anchor.z = player.z;
+
+      const [agx,agy] = toGrid(bunker.anchor.x, bunker.anchor.z);
+      // 5x5 floor
+      for(let dz=-2; dz<=2; dz++){
+        for(let dx=-2; dx<=2; dx++){
+          setTile(agx+dx, agy+dz, "floor");
+        }
+      }
+      // ring walls
+      for(let d=-2; d<=2; d++){
+        setTile(agx-3, agy+d, "wall");
+        setTile(agx+3, agy+d, "wall");
+        setTile(agx+d, agy-3, "wall");
+        setTile(agx+d, agy+3, "wall");
+      }
+      // door
+      setTile(agx, agy+3, "door");
+    }
+
+    // ---------- Zombies ----------
+    function addZombie(x,z, diff){
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.7, 5, 12), mats.zombie);
+      m.castShadow = true;
+      m.position.set(x, 0.95, z);
+      scene.add(m);
+      zombies.push({
+        x,z,
+        hp: (60 + world.wave*14) * diff.zHp,
+        spd: (2.1 + world.wave*0.08) * diff.zSpd,
+        mesh:m,
+        atkCd:0
+      });
+    }
+
+    function spawnWave(diff){
+      const count = Math.floor(6 + world.wave*2);
+      const radius = 34 + world.wave*1.5;
+      for(let i=0;i<count;i++){
+        const a = rand()*Math.PI*2;
+        const r = radius*(0.85 + rand()*0.3);
+        addZombie(player.x + Math.cos(a)*r, player.z + Math.sin(a)*r, diff);
+      }
+      showToast(`Wave ${world.wave} incoming`);
+      world.wave++;
+    }
+
+    // ---------- Shooting ----------
+    function shoot(){
+      if(player.fireCd>0) return;
+      if(player.ammo<=0){ showToast("Out of ammo (craft or loot)."); return; }
+      player.fireCd = 0.12;
+      player.ammo--;
+
+      // Aim direction from player -> ground hit
+      const hit = getGroundHit();
+      if(!hit) return;
+      const dx = hit.x - player.x;
+      const dz = hit.z - player.z;
+      const l = Math.hypot(dx,dz) || 1;
+      const vx = (dx/l) * 18.0;
+      const vz = (dz/l) * 18.0;
+
+      const bMesh = new THREE.Mesh(new THREE.SphereGeometry(0.10, 10, 10), mats.bullet);
+      bMesh.castShadow = true;
+      bMesh.position.set(player.x, 1.05, player.z);
+      scene.add(bMesh);
+
+      bullets.push({
+        x: player.x, z: player.z,
+        vx, vz,
+        life: 0.85,
+        dmg: 20 + player.lvl*1.4,
+        mesh: bMesh
+      });
+    }
+
+    // ---------- Build & crafting ----------
+    const buildCosts = {
+      wall:   { parts:2, wood:1 },
+      floor:  { parts:1 },
+      door:   { parts:2, wood:1 },
+      turret: { parts:6, metal:4 },
+    };
+
+    function canAfford(cost){
+      for(const k in cost) if((inv[k]||0) < cost[k]) return false;
+      return true;
+    }
+    function pay(cost){ for(const k in cost) inv[k]-=cost[k]; }
+
+    function placeBuild(){
+      const p = getGroundHit();
+      if(!p) return;
+      const [gx,gy] = toGrid(p.x,p.z);
+      const key = gridKey(gx,gy);
+      const cost = buildCosts[build.piece];
+
+      const center = gridCenter(gx,gy);
+      if(Math.hypot(center.x-player.x, center.z-player.z) < 2.2){
+        showToast("Too close to place.");
+        return;
+      }
+
+      // repair if same type
+      const t = bunker.tiles.get(key);
+      if(t && t.type === build.piece){
+        if(inv.parts>=1 && t.hp < t.hpMax){
+          inv.parts--;
+          t.hp = clamp(t.hp + 70, 0, t.hpMax);
+          showToast("Repaired (+HP).");
+        } else {
+          showToast(t.hp>=t.hpMax ? "Already fully repaired." : "Need 1 part to repair.");
+        }
+        return;
+      }
+
+      if(!canAfford(cost)){ showToast("Not enough materials."); return; }
+      pay(cost);
+      setTile(gx,gy, build.piece);
+      showToast(`Placed ${build.piece}.`);
+    }
+
+    // Stove is “furniture” that acts as extra heat anchor.
+    // (In this simple build it’s crafted via button, then placed near player automatically.)
+    function craftStove(){
+      const cost = { parts:6, metal:4, wood:2 };
+      if(!canAfford(cost)){ showToast("Need 6 parts, 4 metal, 2 wood."); return; }
+      pay(cost);
+
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.55,0.6, 10), new THREE.MeshStandardMaterial({
+        color:0xffcc66, roughness:0.65, metalness:0.1, emissive:0xffaa33, emissiveIntensity:0.9
+      }));
+      mesh.castShadow = true;
+      mesh.position.set(player.x + 2.2, 0.3, player.z);
+      scene.add(mesh);
+
+      bunker.stoves.push({ x: mesh.position.x, z: mesh.position.z, mesh, level:1 });
+      showToast("Crafted a stove (extra heat source).");
+    }
+
+    // ---------- UI Buttons ----------
+    $("btnUpgradeHeat").addEventListener("click", ()=>{
+      const cost = 6 + (bunker.heatLevel-1)*4;
+      if(inv.parts < cost){ showToast(`Need ${cost} parts.`); return; }
+      inv.parts -= cost;
+      bunker.heatLevel++;
+      showToast(`Heat upgraded to level ${bunker.heatLevel}.`);
+    });
+
+    $("btnCraftAmmo").addEventListener("click", ()=>{
+      const cost = { parts:2, metal:3 };
+      if(!canAfford(cost)){ showToast("Need 2 parts + 3 metal."); return; }
+      pay(cost);
+      player.ammo = clamp(player.ammo + 30, 0, player.ammoMax);
+      showToast("Crafted +30 ammo.");
+    });
+
+    $("btnCraftStove").addEventListener("click", craftStove);
+
+    $("btnRestart").addEventListener("click", ()=>{
+      running = false;
+      hud.style.display = "none";
+      right.style.display = "none";
+      start.style.display = "grid";
+      showToast("Back to start.");
+    });
+
+    // ---------- Consumables ----------
+    function useMedkit(){
+      if(inv.medkits<=0){ showToast("No medkits."); return; }
+      if(player.hp >= player.hpMax){ showToast("HP already full."); return; }
+      inv.medkits--;
+      player.hp = clamp(player.hp + 45, 0, player.hpMax);
+      showToast("Used medkit (+HP).");
+    }
+    function eatRation(){
+      if(inv.rations<=0){ showToast("No rations."); return; }
+      inv.rations--;
+      player.warmth = clamp(player.warmth + 22, 0, player.warmthMax);
+      player.hp = clamp(player.hp + 8, 0, player.hpMax);
+      showToast("Ate ration (+Warmth, +HP).");
+    }
+
+    // ---------- Collisions (simple) ----------
+    function resolvePlayerCollisions(){
+      const s = bunker.tileSize;
+      const [gx,gy] = toGrid(player.x, player.z);
+      for(let yy=gy-1; yy<=gy+1; yy++){
+        for(let xx=gx-1; xx<=gx+1; xx++){
+          const t = bunker.tiles.get(gridKey(xx,yy));
+          if(!t || !tileSolid(t.type)) continue;
+          const c = gridCenter(xx,yy);
+          const dx = player.x - c.x;
+          const dz = player.z - c.z;
+          const minDist = 1.05;
+          const d = Math.hypot(dx,dz);
+          if(d < minDist){
+            const nx = dx/(d||1);
+            const nz = dz/(d||1);
+            const push = (minDist - d);
+            player.x += nx*push;
+            player.z += nz*push;
+          }
+        }
+      }
+    }
+
+    // ---------- Turret behavior ----------
+    function updateTurrets(dt, diff){
+      const range = 24;
+      for(const t of turrets){
+        t.cd = Math.max(0, t.cd - dt);
+        if(t.cd>0) continue;
+
+        const c = gridCenter(t.gx,t.gy);
+        let best=-1, bestD=1e9;
+        for(let i=0;i<zombies.length;i++){
+          const z = zombies[i];
+          const d = Math.hypot(z.x-c.x, z.z-c.z);
+          if(d<bestD && d<=range){ bestD=d; best=i; }
+        }
+        if(best<0) continue;
+
+        t.cd = 0.55;
+        // fire bullet from turret
+        const z = zombies[best];
+        const dx = z.x - c.x, dz = z.z - c.z;
+        const l = Math.hypot(dx,dz) || 1;
+        const vx = (dx/l) * 18.0, vz = (dz/l) * 18.0;
+
+        const bMesh = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), mats.bullet);
+        bMesh.position.set(c.x, 0.6, c.z);
+        bMesh.castShadow = true;
+        scene.add(bMesh);
+
+        bullets.push({ x:c.x, z:c.z, vx, vz, life:0.9, dmg: 14 + bunker.heatLevel*2, mesh:bMesh });
+      }
+    }
+
+    // ---------- World reset / start ----------
+    function hardReset(){
+      seed = Math.floor(Math.random()*1e9);
+      rand = mulberry32(seed);
+
+      world.time = 0;
+      world.wave = 1;
+      const diff = DIFF[settings.difficulty];
+      world.nextWaveAt = diff.waveEvery;
+
+      player.x = 0; player.z = 0;
+      player.vx = player.vz = 0;
+      player.hpMax = 100; player.warmthMax = 100;
+      player.hp = 100; player.warmth = 100;
+      player.ammoMax = 140; player.ammo = 30;
+      player.fireCd = 0;
+      player.xp = 0; player.lvl = 1; player.xpNext = 50;
+      player.alive = true;
+
+      inv.parts=0; inv.metal=0; inv.wood=0;
+      inv.rations=2; inv.water=2; inv.medkits=1; inv.fuel=0;
+
+      // clear entities
+      for(const z of zombies) scene.remove(z.mesh);
+      zombies.length = 0;
+      for(const d of drops) scene.remove(d.mesh);
+      drops.length = 0;
+      for(const b of bullets) scene.remove(b.mesh);
+      bullets.length = 0;
+
+      clearBunker();
+      bunker.heatLevel = 1;
+
+      // place bunker near origin
+      seedBunkerBase();
+
+      // loot
+      spawnStarterLoot(DIFF[settings.difficulty].lootMult);
+
+      showToast("Survive the tundra.");
+    }
+
+    // ---------- Update loop ----------
+    function updateUI(){
+      hpTxt.textContent = Math.round(player.hp);
+      warmTxt.textContent = Math.round(player.warmth);
+      ammoTxt.textContent = player.ammo;
+      lvlTxt.textContent = player.lvl;
+      xpTxt.textContent = `(${Math.floor(player.xp)}/${player.xpNext})`;
+
+      invTxt.textContent =
+        `Parts: ${inv.parts} • Metal: ${inv.metal} • Wood: ${inv.wood} • ` +
+        `Rations: ${inv.rations} • Water: ${inv.water} • Medkits: ${inv.medkits}`;
+
+      warmBar.style.width = (player.warmth/player.warmthMax*100).toFixed(1) + "%";
+      hpBar.style.width = (player.hp/player.hpMax*100).toFixed(1) + "%";
+
+      modeTxt.innerHTML = `Mode: <b>${build.mode ? "Build" : "Explore"}</b>` + (build.mode ? ` — piece: <b>${build.piece}</b>` : "");
+    }
+
+    function pickupNearby(){
+      let picked = 0;
+      for(let i=drops.length-1;i>=0;i--){
+        const d = drops[i];
+        if(Math.hypot(d.x-player.x, d.z-player.z) < 2.2){
+          if(d.type==="parts") inv.parts += d.amt;
+          if(d.type==="metal") inv.metal += d.amt;
+          if(d.type==="wood") inv.wood += d.amt;
+          if(d.type==="ration") inv.rations += d.amt;
+          if(d.type==="water") inv.water += d.amt;
+          if(d.type==="medkit") inv.medkits += d.amt;
+          if(d.type==="ammo") player.ammo = clamp(player.ammo + d.amt, 0, player.ammoMax);
+          scene.remove(d.mesh);
+          drops.splice(i,1);
+          picked++;
+        }
+      }
+      showToast(picked ? `Picked up ${picked} item${picked>1?"s":""}.` : "Nothing nearby.");
+    }
+
+    function updateSnow(dt){
+      const pos = snow.geometry.attributes.position;
+      for(let i=0;i<snowCount;i++){
+        let x = pos.getX(i);
+        let y = pos.getY(i);
+        let z = pos.getZ(i);
+        x += dt*1.2;
+        z += dt*0.8;
+        y -= dt*2.2;
+        if(y < 0.6){ y = 22 + Math.random()*10; x = (Math.random()-0.5)*220; z = (Math.random()-0.5)*220; }
+        if(x > 120) x = -120;
+        if(z > 120) z = -120;
+        pos.setXYZ(i,x,y,z);
+      }
+      pos.needsUpdate = true;
+    }
+
+    function updateGame(dt){
+      const diff = DIFF[settings.difficulty];
+      world.time += dt;
+
+      // mode toggles
+      if(pressedOnce("b")){
+        build.mode = !build.mode;
+        showToast(build.mode ? "Build mode ON" : "Build mode OFF");
+      }
+      if(pressedOnce("1")) build.piece="wall";
+      if(pressedOnce("2")) build.piece="floor";
+      if(pressedOnce("3")) build.piece="door";
+      if(pressedOnce("4")) build.piece="turret";
+
+      if(pressedOnce("e")) pickupNearby();
+      if(pressedOnce("h")) useMedkit();
+      if(pressedOnce("r")) eatRation();
+
+      // build preview
+      const hit = getGroundHit();
+      preview.visible = build.mode && !!hit && player.alive;
+      if(preview.visible){
+        const [gx,gy] = toGrid(hit.x, hit.z);
+        const c = gridCenter(gx,gy);
+        preview.position.set(c.x, 0.5, c.z);
+        preview.scale.set(1, build.piece==="wall" ? 1.6 : 0.25, build.piece==="wall" ? 0.35 : 1);
+        preview.material.color.setHex(canAfford(buildCosts[build.piece]) ? 0x67f0a3 : 0xff6b6b);
+      }
+
+      // shooting / placing
+      if(mouse.down && player.alive){
+        if(build.mode){
+          placeBuild();
+          mouse.down = false;
+        } else {
+          shoot();
+        }
+      }
+
+      // movement
+      let ax=0, az=0;
+      if(keys.get("w")||keys.get("arrowup")) az -= 1;
+      if(keys.get("s")||keys.get("arrowdown")) az += 1;
+      if(keys.get("a")||keys.get("arrowleft")) ax -= 1;
+      if(keys.get("d")||keys.get("arrowright")) ax += 1;
+
+      const sprint = keys.get("shift") ? 1.35 : 1.0;
+      const spd = 8.0 * sprint;
+
+      if(ax||az){
+        const l = Math.hypot(ax,az)||1;
+        ax/=l; az/=l;
+        player.vx = lerp(player.vx, ax*spd, 12*dt);
+        player.vz = lerp(player.vz, az*spd, 12*dt);
+      }else{
+        player.vx = lerp(player.vx, 0, 12*dt);
+        player.vz = lerp(player.vz, 0, 12*dt);
+      }
+
+      player.x += player.vx*dt;
+      player.z += player.vz*dt;
+
+      resolvePlayerCollisions();
+
+      // clamp to soft bounds
+      player.x = clamp(player.x, -world.w/2, world.w/2);
+      player.z = clamp(player.z, -world.h/2, world.h/2);
+
+      // warmth drain in -65C
+      const moving = Math.hypot(player.vx, player.vz) > 1.0;
+      let drain = diff.coldDrain * (moving ? 1.12 : 1.0);
+
+      // heat from anchor
+      function applyHeatAnchor(ax,az, level){
+        const baseRad = 12 + bunker.heatLevel*3;
+        const rad = baseRad + level*2.2;
+        const d = Math.hypot(player.x-ax, player.z-az);
+        if(d < rad){
+          const t = 1 - d/rad;
+          const rec = (5.8 + bunker.heatLevel*1.7) * (0.35 + t*0.65);
+          player.warmth = clamp(player.warmth + rec*dt, 0, player.warmthMax);
+          drain *= (0.40 + (1-t)*0.45);
+        }
+      }
+      applyHeatAnchor(bunker.anchor.x, bunker.anchor.z, 1);
+      for(const s of bunker.stoves) applyHeatAnchor(s.x, s.z, s.level);
+
+      player.warmth = clamp(player.warmth - drain*dt, 0, player.warmthMax);
+
+      if(player.warmth <= 0.001){
+        player.hp = clamp(player.hp - 6.5*dt, 0, player.hpMax);
+        hpNote.textContent = "FROSTBITE!";
+      } else hpNote.textContent = "";
+
+      // waves
+      if(world.time >= world.nextWaveAt && player.alive){
+        spawnWave(diff);
+        world.nextWaveAt = world.time + diff.waveEvery;
+      }
+
+      // zombies chase & attack
+      for(let i=zombies.length-1;i>=0;i--){
+        const z = zombies[i];
+        z.atkCd = Math.max(0, z.atkCd - dt);
+
+        const dx = player.x - z.x;
+        const dz = player.z - z.z;
+        const d = Math.hypot(dx,dz) || 1;
+        z.x += (dx/d) * z.spd * dt;
+        z.z += (dz/d) * z.spd * dt;
+
+        // simple collision with walls
+        const [gx,gy] = toGrid(z.x,z.z);
+        for(let yy=gy-1;yy<=gy+1;yy++){
+          for(let xx=gx-1;xx<=gx+1;xx++){
+            const t = bunker.tiles.get(gridKey(xx,yy));
+            if(!t || !tileSolid(t.type)) continue;
+            const c = gridCenter(xx,yy);
+            const ddx = z.x - c.x, ddz = z.z - c.z;
+            const min = 1.05;
+            const dd = Math.hypot(ddx,ddz);
+            if(dd < min){
+              const nx = ddx/(dd||1), nz = ddz/(dd||1);
+              const push = (min - dd);
+              z.x += nx*push;
+              z.z += nz*push;
+            }
+          }
+        }
+
+        // attack player
+        if(d < 1.2 && z.atkCd<=0 && player.alive){
+          z.atkCd = 0.65;
+          player.hp = clamp(player.hp - (7 + world.wave*0.4), 0, player.hpMax);
+          player.warmth = clamp(player.warmth - 6, 0, player.warmthMax);
+        }
+
+        z.mesh.position.set(z.x, 0.95, z.z);
+
+        // death
+        if(z.hp <= 0){
+          // loot
+          const r = rand();
+          if(r < 0.35*diff.lootMult) addDrop(z.x,z.z,"parts", 1);
+          else if(r < 0.52*diff.lootMult) addDrop(z.x,z.z,"metal", 1);
+          else if(r < 0.68*diff.lootMult) addDrop(z.x,z.z,"ammo", 12);
+          else if(r < 0.82*diff.lootMult) addDrop(z.x,z.z,"wood", 1);
+          else if(r < 0.92*diff.lootMult) addDrop(z.x,z.z,"water", 1);
+          else addDrop(z.x,z.z,"ration", 1);
+          if(rand() < 0.06*diff.lootMult) addDrop(z.x,z.z,"medkit", 1);
+
+          scene.remove(z.mesh);
+          zombies.splice(i,1);
+          addXP(18 + world.wave*2);
+        }
+      }
+
+      // bullets
+      for(let i=bullets.length-1;i>=0;i--){
+        const b = bullets[i];
+        b.life -= dt;
+        b.x += b.vx*dt;
+        b.z += b.vz*dt;
+        b.mesh.position.set(b.x, 1.05, b.z);
+
+        // hit zombie
+        let hit = false;
+        for(const z of zombies){
+          if(Math.hypot(z.x-b.x, z.z-b.z) < 0.65){
+            z.hp -= b.dmg;
+            hit = true;
+            break;
+          }
+        }
+
+        // hit wall tile
+        const [gx,gy] = toGrid(b.x,b.z);
+        const t = bunker.tiles.get(gridKey(gx,gy));
+        if(t && tileSolid(t.type)) hit = true;
+
+        if(hit || b.life<=0){
+          scene.remove(b.mesh);
+          bullets.splice(i,1);
+        }
+      }
+
+      // turrets
+      updateTurrets(dt, diff);
+
+      // fire cooldown
+      player.fireCd = Math.max(0, player.fireCd - dt);
+
+      // player mesh
+      playerMesh.position.set(player.x, 0, player.z);
+
+      // rotate player to face aim point
+      if(hit){
+        const dx = hit.x - player.x;
+        const dz = hit.z - player.z;
+        const ang = Math.atan2(dx, dz); // note swapped to face "forward" in Z
+        playerMesh.rotation.y = ang;
+      }
+
+      // camera (top-down 3D with slight angle)
+      const desired = new THREE.Vector3(player.x + 9, 14, player.z + 9);
+      camera.position.lerp(desired, clamp(8*dt, 0, 1));
+      camera.lookAt(player.x, 0.8, player.z);
+
+      updateSnow(dt);
+      updateUI();
+
+      // death
+      if(player.hp<=0 && player.alive){
+        player.alive = false;
+        showToast("You died. Restart from the top-right panel.", 2600);
+      }
+    }
+
+    // ---------- Start ----------
+    btnStart.addEventListener("click", ()=>{
+      settings = {
+        theme: selTheme.value,
+        difficulty: selDiff.value,
+        sens: parseFloat(rngSens.value)
+      };
+
+      // apply theme -> materials
+      applyTheme(settings.theme);
+      // attach theme materials to existing meshes
+      body.material = mats.player;
+
+      // reset game
+      hardReset();
+
+      start.style.display = "none";
+      hud.style.display = "block";
+      right.style.display = "block";
+      running = true;
+    });
+
+    // ---------- Main Loop ----------
+    function loop(){
+      const dt = Math.min(0.033, clock.getDelta());
+      if(running) updateGame(dt);
+      renderer.render(scene, camera);
+      requestAnimationFrame(loop);
+    }
+    loop();
+
+    // ---------- Extra key actions ----------
+    addEventListener("keydown", (e)=>{
+      const k = e.key.toLowerCase();
+      if(!running) return;
+
+      // quick build mode UI feedback
+      if(k==="escape"){
+        build.mode = false;
+      }
+    });
+
+  </script>
+</body>
+</html>
